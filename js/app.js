@@ -85,7 +85,8 @@
         s.hero_text ? el('p', { class: 'lead', text: s.hero_text }) : null,
         el('div', { class: 'cta' },
           el('a', { class: 'btn', href: '#/shop', text: 'Shop the collection' }),
-          orderContactButton('ghost'))),
+          orderContactButton('ghost')),
+        A2HS.button('soft')),
       el('figure', { class: 'heroPic' },
         imgUrl(s.hero_image_url) ? el('img', { src: imgUrl(s.hero_image_url), alt: `${s.brand_name || 'Veilé'} hijabs`, fetchpriority: 'high' }) : mono(s.brand_name),
         igUser() ? el('span', { class: 'heroNote', text: '@' + igUser() }) : null)));
@@ -483,6 +484,73 @@
   };
   addEventListener('hashchange', () => { if (route().name !== 'product') pdpSel.slug = ''; render(); });
 
+  // ---------- Installable app (iPhone + Android) ----------
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register(new URL('sw.js', V.ROOT).href).catch(() => {}));
+  const SHARE_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg>';
+  const PLUS_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+  const DOTS_I = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
+  const PHONE_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 8.5v6M9 11.5h6"/></svg>';
+  const A2HS = (() => {
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const inApp = /Instagram|FBAN|FBAV|Line\/|TikTok/i.test(ua);
+    let deferred = null, installed = standalone;
+    const bar = $('appbar'), how = $('appHow'), inst = $('appInstall');
+    const KEY = 'veile-app-dismissed';
+    const recentlyDismissed = () => { try { return Date.now() - (+localStorage.getItem(KEY) || 0) < 14 * 864e5; } catch (e) { return false; } };
+    const steps = () => {
+      const st = (icon, html) => el('li', {}, el('span', { class: 'si' }, icon ? svg(icon) : null), el('span', { text: html }));
+      if (inApp) return [
+        st(ios ? DOTS_I.replace('cx="12" cy="5"', 'cx="5" cy="12"').replace('cx="12" cy="19"', 'cx="19" cy="12"') : DOTS_I, ios ? 'Tap ••• at the top right of this screen.' : 'Tap ⋮ at the top right of this screen.'),
+        st(null, ios ? 'Choose “Open in external browser” (Safari).' : 'Choose “Open in Chrome”.'),
+        st(ios ? SHARE_I : PLUS_I, ios ? 'In Safari, tap Share, then “Add to Home Screen”.' : 'Then tap “Add to Home screen” or “Install app”.')];
+      if (ios) return [
+        st(SHARE_I, 'Tap the Share button at the bottom of Safari (or top right on iPad).'),
+        st(PLUS_I, 'Scroll down and tap “Add to Home Screen”.'),
+        st(null, 'Tap “Add”. The Veilé app appears on your home screen.')];
+      return [
+        st(DOTS_I, 'Tap the menu ⋮ in the top right corner of your browser.'),
+        st(PLUS_I, 'Tap “Add to Home screen” or “Install app”.'),
+        st(null, 'Tap “Install” or “Add”. The Veilé app appears on your home screen.')];
+    };
+    const sheet = () => {
+      const close = () => { box.remove(); sc.remove(); document.body.classList.remove('lock'); };
+      const sc = el('div', { class: 'scrim open', onclick: () => close() });
+      const box = el('div', { class: 'a2sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'a2t' },
+        el('img', { src: new URL('img/app/icon-192.png', V.ROOT).href, alt: '', width: '72', height: '72' }),
+        el('h2', { id: 'a2t', text: 'Add Veilé to your Home Screen' }),
+        el('p', { class: 'lead', text: 'Open the shop like an app, in one tap.' }),
+        el('ol', {}, steps()),
+        el('button', { class: 'btn block', type: 'button', onclick: () => close(), text: 'Got it' }));
+      document.body.append(sc, box); document.body.classList.add('lock'); box.querySelector('button').focus();
+      addEventListener('keydown', function k(e) { if (e.key === 'Escape') { close(); removeEventListener('keydown', k); } });
+    };
+    const install = async () => {
+      if (deferred) {
+        deferred.prompt(); const r = await deferred.userChoice.catch(() => null); deferred = null;
+        bar.hidden = true; if (r?.outcome !== 'accepted') { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} }
+        return;
+      }
+      sheet();
+    };
+    const button = (cls) => installed ? null : el('button', { class: 'btn a2hs ' + (cls || ''), type: 'button', onclick: install }, svg(PHONE_I), 'Add to Home Screen');
+    const refresh = () => document.querySelectorAll('[data-a2hs]').forEach(n => { n.hidden = installed; });
+    const showBar = () => {
+      if (installed || recentlyDismissed()) return;
+      how.textContent = deferred ? 'Shop faster from your home screen.' : (ios ? 'Tap to see how to add it to your Home Screen.' : 'Add it to your home screen in two taps.');
+      inst.textContent = deferred ? 'Install' : 'Show me'; bar.hidden = false;
+    };
+    if (!installed) {
+      addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; setTimeout(showBar, 4000); });
+      addEventListener('appinstalled', () => { installed = true; bar.hidden = true; refresh(); document.querySelectorAll('.a2hs').forEach(b => b.remove()); toast('Veilé app added to your home screen ♡'); });
+      inst.addEventListener('click', () => { bar.hidden = true; install(); });
+      $('appClose').addEventListener('click', () => { bar.hidden = true; try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} });
+      document.querySelectorAll('[data-a2hs]').forEach(n => n.addEventListener('click', e => { e.preventDefault(); if (n.closest('#drawerNav')) closeMenu(); install(); }));
+      if (ios || inApp) setTimeout(showBar, 6000);
+    }
+    refresh();
+    return { button };
+  })();
   // ---------- Loading ----------
   const skeleton = () => app.replaceChildren(el('section', { class: 'wrap band' }, el('div', { class: 'grid' }, [0, 1, 2, 3].map(() => el('div', { class: 'skel', style: { aspectRatio: '4/5' } })))));
   const accept = (data, persist) => {
@@ -511,35 +579,5 @@
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 90000);
 
 
-  // ---------- Installable app (iPhone + Android) ----------
-  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register(new URL('sw.js', V.ROOT).href).catch(() => {}));
-  (() => {
-    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    if (standalone) return;
-    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    const inApp = /Instagram|FBAN|FBAV|Line\/|TikTok/i.test(ua);
-    let deferred = null;
-    const bar = $('appbar'), how = $('appHow'), inst = $('appInstall'), get = $('getApp');
-    const KEY = 'veile-app-dismissed';
-    const recentlyDismissed = () => { try { return Date.now() - (+localStorage.getItem(KEY) || 0) < 14 * 864e5; } catch (e) { return false; } };
-    const explain = () => {
-      if (inApp) return ios ? 'Tap ••• at the top, choose “Open in browser” (Safari), then tap Share ⬆ and “Add to Home Screen”.'
-                            : 'Tap ⋮ at the top, choose “Open in Chrome”, then tap Install.';
-      if (ios) return 'Tap the Share button ⬆ at the bottom of Safari, then “Add to Home Screen”.';
-      return 'Open your browser menu ⋮ and tap “Install app” or “Add to Home screen”.';
-    };
-    const show = (force) => {
-      if (!force && recentlyDismissed()) return;
-      how.textContent = deferred ? 'Shop faster from your home screen.' : explain();
-      inst.hidden = !deferred; bar.hidden = false;
-    };
-    const hide = () => { bar.hidden = true; try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} };
-    addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; get.hidden = false; setTimeout(() => show(false), 4000); });
-    addEventListener('appinstalled', () => { bar.hidden = true; get.hidden = true; toast('Veilé app installed ♡'); });
-    inst.addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); const r = await deferred.userChoice.catch(() => null); deferred = null; bar.hidden = true; if (r?.outcome !== 'accepted') hide(); });
-    $('appClose').addEventListener('click', hide);
-    get.addEventListener('click', () => show(true));
-    if (ios || inApp) { get.hidden = false; setTimeout(() => show(false), 6000); }
-  })();
   window.__veile = { orderMessage: (...a) => orderMessage(...a), data: () => D };
 })();

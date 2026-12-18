@@ -303,3 +303,18 @@ details.acc p{color:var(--soft);font-size:16px}
   .bag footer,.foot{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
   body{overscroll-behavior-y:none}
 }
+
+/* Add to Home Screen button + guide */
+.btn.a2hs.soft{margin-top:14px;background:transparent;color:var(--brown);box-shadow:none;padding:0 6px;min-height:44px;text-transform:none;letter-spacing:.02em;font-size:15px;text-decoration:underline;text-underline-offset:4px}
+.btn.a2hs.soft:hover{transform:none;color:var(--ink)}
+.drawerNav a.a2m{font-size:26px;color:var(--brown)}
+.a2sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:72;width:min(480px,100%);background:var(--ivory);border-radius:28px 28px 0 0;padding:28px 24px calc(24px + env(safe-area-inset-bottom));text-align:center;box-shadow:0 -20px 50px -25px rgba(0,0,0,.4);animation:sheetUp .45s var(--ease) both}
+@keyframes sheetUp{from{transform:translate(-50%,100%)}to{transform:translate(-50%,0)}}
+@media(min-width:700px){.a2sheet{bottom:auto;top:50%;border-radius:28px;animation:none;transform:translate(-50%,-50%)}}
+.a2sheet img{width:72px;height:72px;border-radius:18px;margin:0 auto 14px;box-shadow:var(--shadow)}
+.a2sheet h2{font-size:32px}
+.a2sheet ol{list-style:none;padding:0;margin:20px 0 24px;text-align:left;display:flex;flex-direction:column;gap:14px;counter-reset:a}
+.a2sheet li{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:center;font-size:16px}
+.a2sheet .si{width:44px;height:44px;border-radius:12px;background:var(--cream);display:grid;place-items:center;color:var(--brown);position:relative}
+.a2sheet .si:empty::before{counter-increment:a;content:"✓";font-size:18px}
+.a2sheet .si svg{width:24px;height:24px}
