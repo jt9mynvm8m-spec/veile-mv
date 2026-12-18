@@ -510,5 +510,36 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 90000);
 
+
+  // ---------- Installable app (iPhone + Android) ----------
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register(new URL('sw.js', V.ROOT).href).catch(() => {}));
+  (() => {
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (standalone) return;
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const inApp = /Instagram|FBAN|FBAV|Line\/|TikTok/i.test(ua);
+    let deferred = null;
+    const bar = $('appbar'), how = $('appHow'), inst = $('appInstall'), get = $('getApp');
+    const KEY = 'veile-app-dismissed';
+    const recentlyDismissed = () => { try { return Date.now() - (+localStorage.getItem(KEY) || 0) < 14 * 864e5; } catch (e) { return false; } };
+    const explain = () => {
+      if (inApp) return ios ? 'Tap ••• at the top, choose “Open in browser” (Safari), then tap Share ⬆ and “Add to Home Screen”.'
+                            : 'Tap ⋮ at the top, choose “Open in Chrome”, then tap Install.';
+      if (ios) return 'Tap the Share button ⬆ at the bottom of Safari, then “Add to Home Screen”.';
+      return 'Open your browser menu ⋮ and tap “Install app” or “Add to Home screen”.';
+    };
+    const show = (force) => {
+      if (!force && recentlyDismissed()) return;
+      how.textContent = deferred ? 'Shop faster from your home screen.' : explain();
+      inst.hidden = !deferred; bar.hidden = false;
+    };
+    const hide = () => { bar.hidden = true; try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} };
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; get.hidden = false; setTimeout(() => show(false), 4000); });
+    addEventListener('appinstalled', () => { bar.hidden = true; get.hidden = true; toast('Veilé app installed ♡'); });
+    inst.addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); const r = await deferred.userChoice.catch(() => null); deferred = null; bar.hidden = true; if (r?.outcome !== 'accepted') hide(); });
+    $('appClose').addEventListener('click', hide);
+    get.addEventListener('click', () => show(true));
+    if (ios || inApp) { get.hidden = false; setTimeout(() => show(false), 6000); }
+  })();
   window.__veile = { orderMessage: (...a) => orderMessage(...a), data: () => D };
 })();

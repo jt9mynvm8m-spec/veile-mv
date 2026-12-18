@@ -476,6 +476,7 @@
       el('p', { class: 'muted', text: 'The admin dashboard isn’t connected to a database yet. Add your Supabase project URL and anon key to js/config.js (see README.md), then reload this page.' }))));
     return;
   }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('sw.js', V.ROOT).href).catch(() => {});
   let started = false;
   sb.auth.onAuthStateChange((event) => {
     if (event === 'PASSWORD_RECOVERY') { recovering = true; recoveryScreen(); return; }

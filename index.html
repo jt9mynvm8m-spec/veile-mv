@@ -7,12 +7,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Veilé Mv · Hijabs, Scarves & Shawls</title>
 <meta name="description" content="Veilé Mv: elegant everyday hijabs from the Maldives. Zera organza shimmer, Zera printed modal cotton, Moja chiffon and printed cotton. Browse, check availability and order on WhatsApp or Instagram.">
-<meta name="theme-color" content="#f8f2e9">
+<meta name="theme-color" content="#fefcf8">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Veilé">
+<meta name="application-name" content="Veilé">
 <meta property="og:title" content="Veilé Mv · Your everyday veil">
 <meta property="og:description" content="Elegant hijabs, scarves and shawls. Browse the collection and order on WhatsApp or Instagram.">
 <meta property="og:image" content="img/shimmer-all.jpg">
-<link rel="icon" href="img/logo.png">
-<link rel="apple-touch-icon" href="img/logo.png">
+<link rel="icon" type="image/png" sizes="192x192" href="img/app/icon-192.png">
+<link rel="apple-touch-icon" href="img/app/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
@@ -75,7 +81,7 @@
         <ul id="footContact"></ul>
       </div>
     </div>
-    <div class="base"><span>© <span id="yr"></span> <span data-s="brand_name">Veilé Mv</span></span><span data-s="tagline"></span></div>
+    <div class="base"><button class="link" type="button" id="getApp" hidden>Get the Veilé app</button><span>© <span id="yr"></span> <span data-s="brand_name">Veilé Mv</span></span><span data-s="tagline"></span></div>
   </div>
 </footer>
 
@@ -91,6 +97,12 @@
     <small class="hint" id="bagHint">We'll reply to confirm availability, total and delivery.</small>
   </footer>
 </aside>
+<div class="appbar" id="appbar" role="dialog" aria-label="Install the Veilé app" hidden>
+  <img src="img/app/icon-192.png" alt="" width="48" height="48">
+  <div class="txt"><b>Get the Veilé app</b><span id="appHow">Shop faster from your home screen.</span></div>
+  <button class="btn" type="button" id="appInstall">Install</button>
+  <button class="icon" type="button" id="appClose" aria-label="Not now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/supabase.js" defer></script>
