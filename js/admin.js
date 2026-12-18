@@ -85,7 +85,7 @@
         err.textContent = error ? friendly(error) : 'If this email belongs to an admin, a reset link is on its way. Check your inbox.';
       } }, 'Forgot password?'));
     root.replaceChildren(el('div', { class: 'center-screen' }, el('div', { class: 'login' },
-      el('img', { src: '../img/logo.png', alt: '' }), el('h1', { text: 'Veilé admin' }), el('p', { class: 'muted', text: 'Sign in to manage your shop.' }), form,
+      el('img', { src: '../img/logo-lily.png', alt: '' }), el('h1', { text: 'Veilé admin' }), el('p', { class: 'muted', text: 'Sign in to manage your shop.' }), form,
       el('p', { style: { marginTop: '22px', fontSize: '14px' } }, el('a', { href: '../', class: 'muted', text: '← Back to the website' })))));
     email.focus();
   };
@@ -94,7 +94,7 @@
     const p2 = el('input', { type: 'password', autocomplete: 'new-password', minlength: '10', required: true });
     const err = el('p', { class: 'err', role: 'alert' });
     root.replaceChildren(el('div', { class: 'center-screen' }, el('div', { class: 'login' },
-      el('img', { src: '../img/logo.png', alt: '' }), el('h1', { text: 'New password' }), el('p', { class: 'muted', text: 'Choose a new password for your admin account.' }),
+      el('img', { src: '../img/logo-lily.png', alt: '' }), el('h1', { text: 'New password' }), el('p', { class: 'muted', text: 'Choose a new password for your admin account.' }),
       el('form', { onsubmit: async e => {
         e.preventDefault();
         if (p1.value.length < 10) { err.textContent = 'Use at least 10 characters.'; return; }
@@ -105,7 +105,7 @@
       } }, field('New password', p1, 'At least 10 characters'), field('Repeat new password', p2), err, el('button', { class: 'btn block', type: 'submit', text: 'Save password' })))));
   };
   const notAdminScreen = () => root.replaceChildren(el('div', { class: 'center-screen' }, el('div', { class: 'login' },
-    el('img', { src: '../img/logo.png', alt: '' }), el('h1', { text: 'No access' }),
+    el('img', { src: '../img/logo-lily.png', alt: '' }), el('h1', { text: 'No access' }),
     el('p', { class: 'muted', text: `You’re signed in as ${user.email}, but this account isn’t an admin of this shop.` }),
     el('button', { class: 'btn block', type: 'button', onclick: () => sb.auth.signOut(), text: 'Sign out' }))));
 
@@ -120,7 +120,7 @@
     const signOut = async () => { await sb.auth.signOut(); };
     return el('div', { class: 'shell' },
       el('aside', { class: 'side' },
-        el('a', { class: 'brandA', href: '#dashboard' }, el('img', { src: '../img/logo.png', alt: '' }), el('div', {}, el('b', { text: 'Veilé' }), el('small', { text: 'Admin' }))),
+        el('a', { class: 'brandA', href: '#dashboard' }, el('img', { src: '../img/logo-lily.png', alt: '' }), el('div', {}, el('b', { text: 'Veilé' }), el('small', { text: 'Admin' }))),
         NAV.map(([k, t]) => el('a', { class: 'nav', href: '#' + k, 'aria-current': k === cur ? 'page' : null }, svg(ICONS[k]), t)),
         el('div', { class: 'bottom' },
           el('a', { class: 'nav', href: '../', target: '_blank', rel: 'noopener' }, svg(ICONS.site), 'View website'),
@@ -128,7 +128,7 @@
           el('div', { class: 'who', text: user.email }))),
       el('div', {},
         el('div', { class: 'mobBar' },
-          el('div', { class: 'row1' }, el('b', {}, el('img', { src: '../img/logo.png', alt: '' }), 'Veilé admin'),
+          el('div', { class: 'row1' }, el('b', {}, el('img', { src: '../img/logo-lily.png', alt: '' }), 'Veilé admin'),
             el('div', { style: { display: 'flex', gap: '6px' } }, el('a', { href: '../', target: '_blank', rel: 'noopener', text: 'Website' }), el('button', { type: 'button', onclick: signOut, text: 'Sign out' }))),
           el('nav', {}, NAV.map(([k, t]) => el('a', { href: '#' + k, 'aria-current': k === cur ? 'page' : null, text: t })))),
         el('main', { class: 'mainA' }, content)));
@@ -472,7 +472,7 @@
   };
 
   if (!sb) {
-    root.replaceChildren(el('div', { class: 'center-screen' }, el('div', { class: 'login' }, el('img', { src: '../img/logo.png', alt: '' }), el('h1', { text: 'Almost ready' }),
+    root.replaceChildren(el('div', { class: 'center-screen' }, el('div', { class: 'login' }, el('img', { src: '../img/logo-lily.png', alt: '' }), el('h1', { text: 'Almost ready' }),
       el('p', { class: 'muted', text: 'The admin dashboard isn’t connected to a database yet. Add your Supabase project URL and anon key to js/config.js (see README.md), then reload this page.' }))));
     return;
   }
