@@ -22,6 +22,7 @@
   };
   const ICONS = {
     dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>',
+    inventory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>',
     products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
     categories: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
     homepage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>',
@@ -110,7 +111,7 @@
     el('button', { class: 'btn block', type: 'button', onclick: () => sb.auth.signOut(), text: 'Sign out' }))));
 
   // ---------- Shell ----------
-  const NAV = [['dashboard', 'Dashboard'], ['products', 'Products'], ['categories', 'Categories'], ['homepage', 'Homepage'], ['settings', 'Settings']];
+  const NAV = [['dashboard', 'Dashboard'], ['inventory', 'Inventory'], ['products', 'Products'], ['categories', 'Categories'], ['homepage', 'Homepage'], ['settings', 'Settings']];
   const routeA = () => {
     const [a, b] = location.hash.replace(/^#\/?/, '').split('/');
     return { page: NAV.some(n => n[0] === a) || a === 'product' ? a : 'dashboard', id: b ? decodeURIComponent(b) : '' };
@@ -160,6 +161,7 @@
         el('div', {},
           el('div', { class: 'panel' }, el('h2', { text: 'Quick links' }),
             el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+              el('a', { class: 'sbtn', href: '#inventory', text: 'Update stock counts' }),
               el('a', { class: 'sbtn', href: '#product/new', text: 'Add a new hijab' }),
               el('a', { class: 'sbtn', href: '#homepage', text: 'Change homepage banner & announcement' }),
               el('a', { class: 'sbtn', href: '#settings', text: 'WhatsApp, Instagram & contact details' }),
@@ -443,11 +445,123 @@
           }, text: 'Change password' }), pmsg))];
   };
 
+
+  // ---------- Inventory: how many pieces of each colour are on hand ----------
+  const LOW = 3;
+  const INV = { pending: new Map(), filter: { q: '', cat: '', show: '' } };
+  const countOf = items => items.reduce((n, x) => n + (x.stock_qty || 0), 0);
+  // The rows that hold a count: a product's colours, or the product itself when it has no colours.
+  const stockRows = p => p.colours.length ? [...p.colours].sort((a, b) => a.sort_order - b.sort_order).map(c => ({ kind: 'colour', p, c, obj: c })) : [{ kind: 'product', p, c: null, obj: p }];
+  const rowState = r => {
+    const q = r.obj.stock_qty;
+    if (r.obj.status === 'coming_soon') return 'soon';
+    if (q === null || q === undefined) return 'none';
+    if (q === 0) return 'out';
+    return q <= LOW ? 'low' : 'ok';
+  };
+  const STATE_TXT = { ok: 'In stock', low: 'Low', out: 'Sold out', none: 'Not counted', soon: 'Coming soon' };
+  const saveCount = (r, onDone) => {
+    const key = r.obj.id;
+    clearTimeout(INV.pending.get(key));
+    INV.pending.set(key, setTimeout(async () => {
+      const q = r.obj.stock_qty, patch = { stock_qty: q };
+      // Adding stock to something marked "Out of stock" makes it orderable again.
+      if (q > 0 && r.obj.status === 'out_of_stock') patch.status = 'in_stock';
+      const { error } = await sb.from(r.kind === 'colour' ? 'product_colours' : 'products').update(patch).eq('id', key);
+      INV.pending.delete(key);
+      if (error) { toast(friendly(error)); try { await reload(); } catch {} show(); return; }
+      if (patch.status) r.obj.status = patch.status;
+      onDone();
+    }, 500));
+  };
+
+  const pageInventory = () => {
+    const F = INV.filter;
+    const list = el('div');
+    const stats = el('div', { class: 'stats inv' });
+    const q = el('input', { class: 'inp', type: 'search', placeholder: 'Search product or colour', 'aria-label': 'Search', value: F.q, oninput: e => { F.q = e.target.value; draw(); } });
+    const fc = el('select', { class: 'inp', 'aria-label': 'Category', onchange: e => { F.cat = e.target.value; draw(); } },
+      el('option', { value: '', text: 'All categories' }), D.categories.map(c => el('option', { value: c.id, text: c.name, selected: F.cat === c.id ? true : null })));
+    const fs = el('select', { class: 'inp', 'aria-label': 'Show', onchange: e => { F.show = e.target.value; draw(); } },
+      [['', 'Everything'], ['low', `Low (${LOW} or fewer)`], ['out', 'Sold out'], ['none', 'Not counted yet']].map(([v, t]) => el('option', { value: v, text: t, selected: F.show === v ? true : null })));
+
+    const drawStats = () => {
+      const rows = D.products.flatMap(stockRows), st = rows.map(rowState);
+      stats.replaceChildren(
+        el('div', { class: 'stat' }, el('b', { text: countOf(rows.map(r => r.obj)) }), el('span', { text: 'Hijabs in stock' })),
+        el('button', { class: 'stat soon', type: 'button', onclick: () => { F.show = 'low'; fs.value = 'low'; draw(); } }, el('b', { text: st.filter(s => s === 'low').length }), el('span', { text: 'Running low' })),
+        el('button', { class: 'stat out', type: 'button', onclick: () => { F.show = 'out'; fs.value = 'out'; draw(); } }, el('b', { text: st.filter(s => s === 'out').length }), el('span', { text: 'Sold out' })),
+        el('button', { class: 'stat', type: 'button', onclick: () => { F.show = 'none'; fs.value = 'none'; draw(); } }, el('b', { text: st.filter(s => s === 'none').length }), el('span', { text: 'Not counted' })));
+    };
+
+    const stepper = (r, refresh) => {
+      const inp = el('input', { class: 'qn', type: 'number', min: '0', max: '99999', step: '1', inputmode: 'numeric', placeholder: '?', 'aria-label': `How many ${r.c ? r.c.name : r.p.name}`, value: r.obj.stock_qty ?? '' });
+      const set = v => {
+        r.obj.stock_qty = v; inp.value = v ?? ''; minus.disabled = !(v > 0);
+        refresh(); saveCount(r, () => { tick.classList.add('on'); clearTimeout(tick.t); tick.t = setTimeout(() => tick.classList.remove('on'), 1400); });
+      };
+      const minus = el('button', { class: 'qb', type: 'button', 'aria-label': 'One less', disabled: !(r.obj.stock_qty > 0) ? true : null, onclick: () => set(Math.max(0, (r.obj.stock_qty || 0) - 1)) }, '−');
+      const plus = el('button', { class: 'qb', type: 'button', 'aria-label': 'One more', onclick: () => set(Math.min(99999, (r.obj.stock_qty || 0) + 1)) }, '+');
+      inp.addEventListener('change', () => { const t = inp.value.trim(); set(t === '' ? null : Math.min(99999, Math.max(0, Math.floor(+t) || 0))); });
+      inp.addEventListener('focus', () => inp.select());
+      const tick = el('span', { class: 'tick', 'aria-hidden': 'true', text: '✓' });
+      return el('div', { class: 'qstep' }, minus, inp, plus, tick);
+    };
+
+    const draw = () => {
+      drawStats();
+      const term = F.q.trim().toLowerCase();
+      const cats = [...D.categories.map(c => ({ id: c.id, name: c.name })), { id: null, name: 'No category' }].filter(c => !F.cat || c.id === F.cat);
+      const out = [];
+      for (const cat of cats) {
+        const prods = D.products.filter(p => (p.category_id || null) === cat.id);
+        if (!prods.length) continue;
+        const blocks = [];
+        for (const p of prods) {
+          let rows = stockRows(p);
+          const hitP = !term || p.name.toLowerCase().includes(term) || cat.name.toLowerCase().includes(term);
+          rows = rows.filter(r => (hitP || (r.c && r.c.name.toLowerCase().includes(term))) && (!F.show || rowState(r) === F.show));
+          if (!rows.length) continue;
+          const pTotal = el('span', { class: 'ptot' });
+          const setPTotal = () => { const all = stockRows(p).map(x => x.obj); pTotal.textContent = all.some(x => x.stock_qty !== null) ? `${countOf(all)} in stock` : 'Not counted yet'; };
+          setPTotal();
+          const lines = rows.map(r => {
+            const tag = el('span');
+            const setTag = () => { const s = rowState(r); tag.className = 'tag st-' + s; tag.textContent = STATE_TXT[s]; };
+            setTag();
+            const sw = r.c ? el('span', { class: 'sw', style: { background: r.c.hex || '#d4b392' } }, imgUrl(r.c.image_url) ? el('img', { src: imgUrl(r.c.image_url), alt: '', loading: 'lazy' }) : null) : thumb(p);
+            return el('div', { class: 'irow' }, sw,
+              el('div', { class: 'iname' }, el('b', { text: r.c ? r.c.name : 'All pieces' }), tag),
+              stepper(r, () => { setTag(); setPTotal(); drawStats(); catTotal(); }));
+          });
+          blocks.push(el('div', { class: 'iprod' },
+            el('div', { class: 'ihead' }, el('div', {}, el('h3', { text: p.name }), pTotal),
+              el('a', { class: 'sbtn', href: '#product/' + p.id, text: p.colours.length ? 'Edit' : '+ Add colours' })),
+            p.colours.length && p.stock_qty !== null ? el('p', { class: 'inote' }, `A whole-product count of ${p.stock_qty} is also set. `, el('button', { class: 'linkb', type: 'button', onclick: async () => {
+              const { error } = await sb.from('products').update({ stock_qty: null }).eq('id', p.id);
+              if (error) return toast(friendly(error)); p.stock_qty = null; toast('Now counted by colour'); draw();
+            }, text: 'Count by colour only' })) : null,
+            lines));
+        }
+        if (!blocks.length) continue;
+        const ct = el('span', { class: 'ctot' });
+        const catTotal = () => { ct.textContent = `${countOf(prods.flatMap(stockRows).map(r => r.obj))} pieces`; };
+        catTotal();
+        out.push(el('section', { class: 'panel icat' }, el('div', { class: 'ihead' }, el('h2', { text: cat.name }), ct), blocks));
+      }
+      list.replaceChildren(...(out.length ? out : [el('div', { class: 'panel' }, el('p', { class: 'muted', text: 'Nothing matches. Try another search or filter.' }))]));
+    };
+    draw();
+    return [
+      top('Inventory', `Tap − when you sell a hijab, + when new stock arrives. It saves by itself. At 0 a colour shows “Out of stock” and can’t be ordered.`),
+      stats, el('div', { class: 'bar' }, q, fc, fs), list];
+  };
+
   // ---------- Render ----------
   const show = () => {
     if (!user || !D) return;
     const r = routeA();
-    const content = r.page === 'products' ? pageProducts() : r.page === 'product' ? pageProduct(r.id) : r.page === 'categories' ? pageCategories() : r.page === 'homepage' ? pageHomepage() : r.page === 'settings' ? pageSettings() : pageDashboard();
+    const content = r.page === 'inventory' ? pageInventory() : r.page === 'products' ? pageProducts() : r.page === 'product' ? pageProduct(r.id) : r.page === 'categories' ? pageCategories() : r.page === 'homepage' ? pageHomepage() : r.page === 'settings' ? pageSettings() : pageDashboard();
     root.replaceChildren(shell(content));
     document.title = `${NAV.find(n => n[0] === r.page)?.[1] || 'Product'} · Veilé admin`;
     scrollTo(0, 0); dirty = false;
@@ -457,7 +571,7 @@
     if (dirty && !confirm('You have unsaved changes. Leave without saving?')) { history.replaceState(null, '', lastHash); return; }
     lastHash = location.hash; show();
   });
-  addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', e => { if (dirty || INV.pending.size) { e.preventDefault(); e.returnValue = ''; } });
 
   const start = async () => {
     if (recovering) return recoveryScreen();
