@@ -318,3 +318,76 @@ details.acc p{color:var(--soft);font-size:16px}
 .a2sheet .si{width:44px;height:44px;border-radius:12px;background:var(--cream);display:grid;place-items:center;color:var(--brown);position:relative}
 .a2sheet .si:empty::before{counter-increment:a;content:"✓";font-size:18px}
 .a2sheet .si svg{width:24px;height:24px}
+/* Bank transfer */
+.bankBox{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:22px 24px;text-align:left}
+.bankBox .bkT{display:block;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--brown);margin-bottom:12px}
+.bankBox dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:0;align-items:center}
+.bankBox dt{font-size:13px;color:var(--soft)}
+.bankBox dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+.bankBox .accNo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bankBox .accNo span{font-size:18px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.copyNo{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--ivory);cursor:pointer;font:inherit;font-size:13px;color:var(--ink)}
+.copyNo:hover{background:var(--cream)}
+.bankBox p{margin:14px 0 0;color:var(--soft);font-size:14px}
+.bankBox.compact{padding:14px 16px;border-radius:16px;margin:12px 0}
+.bankBox.compact .bkT{margin-bottom:8px}
+.bankBox.compact dl{gap:4px 14px}.bankBox.compact .accNo span{font-size:16px}
+.bankBox.compact p{margin-top:8px;font-size:13px}
+details.acc .bankBox.compact{margin:0 0 14px}
+.narrowPay{max-width:560px}
+.bankBox dl{align-items:start}.bankBox dt{padding-top:3px}
+.bankBox.fold{padding:0 16px}
+.bankBox.fold summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:46px;margin:0}
+.bankBox.fold summary::-webkit-details-marker{display:none}
+.bankBox.fold summary::after{content:"+";font-size:18px;color:var(--brown);transition:transform .25s}
+.bankBox.fold[open] summary::after{transform:rotate(45deg)}
+.bankBox.fold[open]{padding-bottom:14px}
+/* Checkout */
+.vh{position:absolute!important;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
+.bag.co #oName,.bag.co #oArea{display:none}
+.altorder{margin:12px 0 0;font-size:14px;color:var(--soft);text-align:center}
+.altorder .link{font-size:12px}
+.myorders{margin-top:28px;text-align:left}
+.myorders a{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none}
+.myorders small{color:var(--soft)}.myorders span:last-child{font-size:13px;color:var(--brown)}
+.checkout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(24px,5vw,72px);align-items:start;padding-block:clamp(28px,5vw,60px) clamp(56px,8vw,100px)}
+@media(max-width:860px){.checkout{grid-template-columns:minmax(0,1fr)}.checkout .cosum{order:-1}.checkout.thanks .cosum{order:0}}
+.checkout h2{font-size:30px;margin:0 0 16px}
+.coform h2:not(:first-child){margin-top:30px}
+.cofld{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.cofld>span{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.cofld small{color:var(--mute);font-size:13px}
+.cofld input,.cofld textarea{width:100%;min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--white);padding:12px 16px;font-size:16px;resize:vertical}
+.cofld input:focus,.cofld textarea:focus{outline:none;border-color:var(--beige);box-shadow:0 0 0 3px rgba(212,179,146,.3)}
+.payopt{display:flex;gap:14px;align-items:flex-start;border:1.5px solid var(--ink);border-radius:16px;padding:16px 18px;background:var(--white);margin-bottom:18px}
+.payopt .radio{flex:none;width:20px;height:20px;border-radius:50%;border:6px solid var(--ink);margin-top:2px}
+.payopt b{font-weight:500;display:block}.payopt small{color:var(--soft);font-size:14px}
+.coerr{color:var(--warn);min-height:1.3em;margin:0 0 10px;font-size:15px}
+.cosum{background:var(--cream);border-radius:24px;padding:clamp(20px,3vw,30px)}
+.coline{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.coline.noimg{grid-template-columns:minmax(0,1fr) auto}
+.coline .th{width:56px;aspect-ratio:4/5;border-radius:10px;overflow:hidden;background:var(--linen);position:relative}
+.coline .th img{width:100%;height:100%;object-fit:cover}.coline .th .mono span{font-size:22px}
+.coline b{font-weight:500;display:block}.coline small{color:var(--soft);font-size:14px}
+.coline>span{font-size:15px;white-space:nowrap}
+.cotot{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:16px 0 6px;font-size:18px}
+.cotot b{font-weight:500;text-align:right}
+.cosum .link{display:inline-block;margin-top:14px}
+.ostatus{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;background:var(--white);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:26px}
+.ostatus span{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+.ostatus b{font-weight:500}
+.ostatus.st-paid b,.ostatus.st-shipped b,.ostatus.st-completed b,.ostatus.st-slip_received b{color:var(--ok)}.ostatus.st-cancelled b{color:var(--warn)}
+.paystep{display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;margin-bottom:28px}
+.paystep .n{width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--ivory);display:grid;place-items:center;font:400 18px Italiana,serif}
+.paystep h3{margin:4px 0 8px;font-size:24px}
+.paystep .hint{margin:0 0 12px}
+.slipbox .ok{color:var(--ok);margin:0 0 12px}
+.slipbox label.btn{cursor:pointer}
+.slipbox label[aria-disabled=true]{opacity:.6;pointer-events:none}
+.slipbox small{display:block;margin-top:10px}
+.slipbox small a{color:var(--brown)}
+.igsheet h2{margin-top:4px}
+.igstate{margin:0 0 10px;color:var(--soft)}.igstate.ok{color:var(--ok)}
+.igmsg{width:100%;border-radius:14px;border:1px solid var(--line);background:var(--white);padding:12px 14px;font-size:14px;line-height:1.45;margin:4px 0 14px;resize:none}
+.igsheet .btn{margin-top:8px}
+.igsheet .si{font-size:14px;font-weight:500}

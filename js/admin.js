@@ -22,6 +22,7 @@
   };
   const ICONS = {
     dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>',
+    orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
     inventory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>',
     products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
     categories: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
@@ -111,7 +112,7 @@
     el('button', { class: 'btn block', type: 'button', onclick: () => sb.auth.signOut(), text: 'Sign out' }))));
 
   // ---------- Shell ----------
-  const NAV = [['dashboard', 'Dashboard'], ['inventory', 'Inventory'], ['products', 'Products'], ['categories', 'Categories'], ['homepage', 'Homepage'], ['settings', 'Settings']];
+  const NAV = [['dashboard', 'Dashboard'], ['orders', 'Orders'], ['inventory', 'Inventory'], ['products', 'Products'], ['categories', 'Categories'], ['homepage', 'Homepage'], ['settings', 'Settings']];
   const routeA = () => {
     const [a, b] = location.hash.replace(/^#\/?/, '').split('/');
     return { page: NAV.some(n => n[0] === a) || a === 'product' ? a : 'dashboard', id: b ? decodeURIComponent(b) : '' };
@@ -151,6 +152,8 @@
         el('a', { class: 'stat in', href: '#products' }, el('b', { text: cnt('in_stock') }), el('span', { text: 'In stock' })),
         el('a', { class: 'stat out', href: '#products' }, el('b', { text: cnt('out_of_stock') }), el('span', { text: 'Out of stock' })),
         el('a', { class: 'stat soon', href: '#products' }, el('b', { text: cnt('coming_soon') }), el('span', { text: 'Coming soon' }))),
+      openOrders().length ? el('a', { class: 'panel ordAlert', href: '#orders' }, el('b', { text: `${openOrders().length} order${openOrders().length > 1 ? 's' : ''} to handle` }),
+        el('span', { class: 'muted', text: [['slip_received', 'slip to check'], ['awaiting_payment', 'waiting for payment'], ['paid', 'paid, to send']].map(([k, t]) => [openOrders().filter(o => o.status === k).length, t]).filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(' · ') }), el('span', { class: 'sbtn', text: 'Open orders →' })) : null,
       el('div', { class: 'grid2' },
         el('div', { class: 'panel' }, el('h2', { text: 'Stock to check' }),
           attention.length ? el('div', { class: 'att' }, attention.map(p => {
@@ -362,6 +365,8 @@
       inputs.forEach(w => { const i = w.querySelector('[data-k]'); body[i.dataset.k] = i.value.trim(); });
       if ('instagram_username' in body) body.instagram_username = body.instagram_username.replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/.*$/, '');
       if ('whatsapp_number' in body) body.whatsapp_number = body.whatsapp_number.replace(/\D/g, '');
+      if ('bank_account_number' in body) body.bank_account_number = body.bank_account_number.replace(/\s+/g, ' ');
+      if (body.bank_account_number && !/^[0-9A-Za-z -]{1,40}$/.test(body.bank_account_number)) { msg.textContent = 'The account number can only have letters, numbers, spaces and dashes.'; msg.className = 'msg err'; return; }
       if ('currency' in body && !body.currency) body.currency = 'MVR';
       if ('brand_name' in body && !body.brand_name) body.brand_name = 'Veilé Mv';
       for (const k of ['facebook_url', 'tiktok_url']) if (k in body && body[k] && !/^https:\/\//.test(body[k])) { msg.textContent = 'Social links must start with https://'; msg.className = 'msg err'; return; }
@@ -369,7 +374,7 @@
       btn.disabled = true; msg.textContent = 'Saving…';
       const { error } = await sb.from('settings').update(body).eq('id', 1);
       btn.disabled = false;
-      if (error) { msg.textContent = friendly(error); msg.className = 'msg err'; return; }
+      if (error) { msg.textContent = /bank_|payment_note|schema cache|column/i.test(error.message || '') ? 'Bank transfer isn’t set up in the database yet. Run the bank transfer SQL in Supabase first.' : friendly(error); msg.className = 'msg err'; return; }
       await reload(); dirty = false; msg.textContent = 'Saved ✓'; msg.className = 'msg ok'; toast('Saved. The website is updated.');
       inputs.forEach(w => { const i = w.querySelector('[data-k]'); i.value = D.settings[i.dataset.k] ?? ''; });
     });
@@ -432,6 +437,12 @@
         ['delivery_info', 'Delivery information', { type: 'textarea', wide: true, hint: 'Shown on product pages and in “How to order”.' }]
       ], 'Ordering & contact'),
       settingsForm([
+        ['bank_name', 'Bank', { max: '80', ph: 'Bank of Maldives' }],
+        ['bank_account_name', 'Account name', { max: '80' }],
+        ['bank_account_number', 'Account number', { max: '40', mode: 'numeric', hint: 'Leave empty to hide bank transfer on the website.' }],
+        ['payment_note', 'Payment instructions', { type: 'textarea', max: '400', wide: true, hint: 'Optional. Shown under the bank details. If empty: “Please transfer after we confirm your order, then send the transfer slip in the chat.”' }]
+      ], 'Bank transfer payment'),
+      settingsForm([
         ['brand_name', 'Brand name', { max: '60' }], ['facebook_url', 'Facebook link', { ph: 'https://facebook.com/…' }],
         ['tiktok_url', 'TikTok link', { ph: 'https://tiktok.com/@…' }], ['brand_description', 'Brand description (footer)', { type: 'textarea', wide: true }]
       ], 'Brand'),
@@ -445,6 +456,81 @@
           }, text: 'Change password' }), pmsg))];
   };
 
+
+  // ---------- Orders (placed online, paid by bank transfer) ----------
+  const OSTAT = { awaiting_payment: 'Waiting for payment', slip_received: 'Slip received', paid: 'Paid', shipped: 'Shipped', completed: 'Delivered', cancelled: 'Cancelled' };
+  const OF = { show: 'open', q: '' };
+  let ORD = null, ordErr = '';
+  const loadOrders = async () => {
+    const { data, error } = await sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).limit(300);
+    if (error) { ordErr = /relation .*orders|does not exist|schema cache/i.test(error.message || '') ? 'missing' : friendly(error); ORD = []; return; }
+    ordErr = ''; ORD = data;
+  };
+  const openOrders = () => (ORD || []).filter(o => o.status === 'awaiting_payment' || o.status === 'slip_received' || o.status === 'paid');
+  const pageOrders = () => {
+    const list = el('div');
+    if (ORD === null) { loadOrders().then(() => { if (routeA().page === 'orders') show(); }); return [top('Orders'), el('p', { class: 'muted', text: 'Loading orders…' })]; }
+    if (ordErr === 'missing') return [top('Orders'), el('div', { class: 'panel' }, el('h2', { text: 'Online orders aren’t switched on yet' }), el('p', { class: 'muted', text: 'Run the “online orders” SQL in Supabase (SQL Editor), then reload this page.' }))];
+    const q = el('input', { class: 'inp', type: 'search', placeholder: 'Search order no., name or phone', 'aria-label': 'Search orders', value: OF.q, oninput: e => { OF.q = e.target.value; draw(); } });
+    const fs = el('select', { class: 'inp', 'aria-label': 'Show', onchange: e => { OF.show = e.target.value; draw(); } },
+      [['open', 'To do (unpaid, slip, paid)'], ['', 'All orders'], ...Object.entries(OSTAT)].map(([v, t]) => el('option', { value: v, text: t, selected: OF.show === v ? true : null })));
+    const money2 = (v, c) => money(v, c || D.settings.currency);
+    const card = o => {
+      const items = o.order_items || [];
+      const amount = o.has_unpriced ? `${money2(o.subtotal, o.currency)} + items to price` : money2(o.subtotal, o.currency);
+      const sel = el('select', { class: 'stsel', 'aria-label': 'Order status', disabled: o.status === 'cancelled' ? true : null, onchange: async e => {
+        const v = e.target.value;
+        if (v === 'cancelled' && !confirm(`Cancel order ${o.order_no}? Its ${items.reduce((n, i) => n + i.qty, 0)} piece(s) go back into stock. This can’t be undone.`)) { e.target.value = o.status; return; }
+        const { error } = await sb.from('orders').update({ status: v }).eq('id', o.id);
+        if (error) { toast(friendly(error)); e.target.value = o.status; return; }
+        o.status = v; toast(`${o.order_no}: ${OSTAT[v]}`);
+        if (v === 'cancelled') { try { await reload(); } catch {} }
+        draw();
+      } }, Object.entries(OSTAT).map(([k, t]) => el('option', { value: k, text: t, selected: k === o.status ? true : null })));
+      const phoneDigits = o.phone.replace(/\D/g, ''), wa = phoneDigits.length <= 7 ? '960' + phoneDigits : phoneDigits;
+      const note = el('textarea', { class: 'inp onote', maxlength: '1000', rows: '2', placeholder: 'Private note (only admins see this)' }); note.value = o.admin_note || '';
+      const saveNote = el('button', { class: 'sbtn', type: 'button', onclick: async () => {
+        const { error } = await sb.from('orders').update({ admin_note: note.value.trim() }).eq('id', o.id);
+        if (error) return toast(friendly(error)); o.admin_note = note.value.trim(); toast('Note saved');
+      } }, 'Save note');
+      return el('article', { class: 'panel ocard st-' + o.status },
+        el('div', { class: 'ohead' },
+          el('div', {}, el('h3', { text: o.order_no }), el('small', { class: 'muted', text: new Date(o.created_at).toLocaleString() })),
+          el('span', { class: 'ostag', text: OSTAT[o.status] }), sel),
+        el('div', { class: 'obody' },
+          el('div', { class: 'ocust' },
+            el('b', { text: o.customer_name }),
+            el('div', {}, el('a', { href: 'tel:' + o.phone.replace(/[^\d+]/g, ''), text: o.phone }), ' · ', el('a', { href: `https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${o.customer_name}! About your Veilé order ${o.order_no}: `)}`, target: '_blank', rel: 'noopener', text: 'WhatsApp' })),
+            el('p', { text: o.address }), o.note ? el('p', { class: 'muted' }, el('i', { text: '“' + o.note + '”' })) : null),
+          el('div', { class: 'oitems' },
+            items.map(i => el('div', {}, el('span', { text: `${i.product_name}${i.colour_name ? ' · ' + i.colour_name : ''} × ${i.qty}` }), el('span', { text: i.unit_price !== null ? money2(i.unit_price * i.qty, o.currency) : 'to price' }))),
+            el('div', { class: 'otot' }, el('span', { text: 'Total' }), el('b', { text: amount })))),
+        el('div', { class: 'ofoot' },
+          o.slip_path ? el('button', { class: 'sbtn', type: 'button', onclick: async () => {
+            const w = window.open('', '_blank');
+            const { data, error } = await sb.storage.from('payment-slips').createSignedUrl(o.slip_path, 600);
+            if (error || !data) { w?.close(); return toast(friendly(error)); }
+            if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+          } }, '🧾 View transfer slip') : el('span', { class: 'muted', text: o.status === 'awaiting_payment' ? 'No slip yet' : '' }),
+          el('div', { class: 'onotew' }, note, saveNote)));
+    };
+    const draw = () => {
+      const term = OF.q.trim().toLowerCase();
+      const rows = ORD.filter(o => (OF.show === 'open' ? ['awaiting_payment', 'slip_received', 'paid'].includes(o.status) : !OF.show || o.status === OF.show)
+        && (!term || [o.order_no, o.customer_name, o.phone].some(x => (x || '').toLowerCase().includes(term))));
+      list.replaceChildren(...(rows.length ? rows.map(card) : [el('div', { class: 'panel' }, el('p', { class: 'muted', text: ORD.length ? 'No orders match.' : 'No orders yet. When a customer checks out on the website, the order appears here.' }))]));
+    };
+    draw();
+    const cnt = s => ORD.filter(o => o.status === s).length;
+    return [top('Orders', 'Orders placed on the website. Check the slip against your bank app, then mark the order Paid, then Shipped. Cancelling puts the pieces back in stock.',
+      el('button', { class: 'sbtn', type: 'button', onclick: async () => { await loadOrders(); show(); toast('Orders refreshed'); } }, '↻ Refresh')),
+      el('div', { class: 'stats' },
+        el('div', { class: 'stat soon' }, el('b', { text: cnt('slip_received') }), el('span', { text: 'Slips to check' })),
+        el('div', { class: 'stat' }, el('b', { text: cnt('awaiting_payment') }), el('span', { text: 'Waiting for payment' })),
+        el('div', { class: 'stat in' }, el('b', { text: cnt('paid') }), el('span', { text: 'Paid, to send' })),
+        el('div', { class: 'stat' }, el('b', { text: cnt('shipped') }), el('span', { text: 'Shipped' }))),
+      el('div', { class: 'bar' }, q, fs), list];
+  };
 
   // ---------- Inventory: how many pieces of each colour are on hand ----------
   const LOW = 3;
@@ -561,7 +647,12 @@
   const show = () => {
     if (!user || !D) return;
     const r = routeA();
-    const content = r.page === 'inventory' ? pageInventory() : r.page === 'products' ? pageProducts() : r.page === 'product' ? pageProduct(r.id) : r.page === 'categories' ? pageCategories() : r.page === 'homepage' ? pageHomepage() : r.page === 'settings' ? pageSettings() : pageDashboard();
+    if (r.page !== show.lastPage && ['dashboard', 'orders', 'inventory'].includes(r.page)) {
+      show.lastPage = r.page;
+      // Orders change stock, so fetch fresh numbers whenever one of these pages is opened.
+      Promise.all([reload().catch(() => {}), loadOrders()]).then(() => { if (routeA().page === r.page && !dirty) show(); });
+    } else if (r.page !== show.lastPage) show.lastPage = r.page;
+    const content = r.page === 'orders' ? pageOrders() : r.page === 'inventory' ? pageInventory() : r.page === 'products' ? pageProducts() : r.page === 'product' ? pageProduct(r.id) : r.page === 'categories' ? pageCategories() : r.page === 'homepage' ? pageHomepage() : r.page === 'settings' ? pageSettings() : pageDashboard();
     root.replaceChildren(shell(content));
     document.title = `${NAV.find(n => n[0] === r.page)?.[1] || 'Product'} · Veilé admin`;
     scrollTo(0, 0); dirty = false;

@@ -1,6 +1,6 @@
 // Veilé Mv app: makes the shop load fast and open offline. Live data (stock, prices) always comes
 // from the network; only the page design, code and photos are kept on the phone.
-const VERSION = 'veile-v2';
+const VERSION = 'veile-v3';
 const SHELL = ['./', 'index.html', 'css/site.css', 'js/config.js', 'js/common.js', 'js/app.js', 'js/fallback.js', 'vendor/supabase.js',
   'img/logo-lily.png', 'img/shimmer-all.jpg', 'img/app/icon-192.png', 'manifest.webmanifest'];
 const BASE = new URL('./', self.location).href;
