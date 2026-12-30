@@ -1,13 +1,12 @@
-import { el, api, photoUrl, plural, date, RESULT, summary, portrait } from './common.js';
+import { el, api, photoUrl, portrait } from './common.js';
 
 const app = document.getElementById('app'), toastBox = document.getElementById('toast');
-let data, me, season, tab = 'players', search = '';
+let data, me, tab = 'players', search = '';
 
 const toast = (message, bad) => {
   toastBox.textContent = message; toastBox.className = 'show' + (bad ? ' bad' : '');
   clearTimeout(toast.t); toast.t = setTimeout(() => toastBox.className = '', bad ? 6000 : 2500);
 };
-const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
 // ---------- Passwords ----------
 // Stretch the password on this device; only the result is sent (see src/worker.js).
@@ -32,7 +31,6 @@ const field = (label, input, hint) => {
 };
 const input = (name, value, attrs) => el('input', { name, value: value ?? '', ...attrs });
 const number = (name, value, attrs) => el('input', { name, type: 'number', inputmode: 'numeric', min: 0, max: 9999, step: 1, value: value ?? '', ...attrs });
-const select = (name, value, options, attrs) => el('select', { name, ...attrs }, options.map(([v, t]) => el('option', { value: v, selected: v === value }, t)));
 
 // A form that shows its own errors, blocks double-clicks and reports what happened.
 const form = (kids, onsave, { label = 'Save', done, extra } = {}) => {
@@ -64,28 +62,25 @@ const confirmDelete = (title, message, action, done) => dialog(title, close => {
 
 // ---------- Photos ----------
 // Shrinks and crops the chosen photo on this device, so uploads are quick even from a phone.
-const shrink = async (file, w, h, png) => {
+const shrink = async file => {
   const bmp = await createImageBitmap(file).catch(() => { throw new Error("That file couldn't be opened as a photo. Please use a JPG, PNG or WebP."); });
-  const k = png ? Math.min(1, w / Math.max(bmp.width, bmp.height)) : Math.min(1, bmp.width / w, bmp.height / h);   // never enlarge
-  const c = document.createElement('canvas');
-  if (png) { c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k)); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); }
-  else {
-    c.width = Math.round(w * k); c.height = Math.round(h * k);
-    const s = Math.max(c.width / bmp.width, c.height / bmp.height), dw = bmp.width * s, dh = bmp.height * s;
-    c.getContext('2d').drawImage(bmp, (c.width - dw) / 2, (c.height - dh) * .3, dw, dh);
-  }
-  const [type, data] = c.toDataURL(png ? 'image/png' : 'image/jpeg', .84).slice(5).split(';base64,');
+  const c = document.createElement('canvas'), k = Math.min(1, bmp.width / 800, bmp.height / 1000);   // 4:5, never enlarged
+  c.width = Math.max(1, Math.round(800 * k)); c.height = Math.max(1, Math.round(1000 * k));
+  const s = Math.max(c.width / bmp.width, c.height / bmp.height), w = bmp.width * s, h = bmp.height * s;
+  const g = c.getContext('2d'); g.fillStyle = '#1f2222'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, (c.width - w) / 2, (c.height - h) * .3, w, h);
+  const [type, data] = c.toDataURL('image/jpeg', .84).slice(5).split(';base64,');
   return { type, data };
 };
 // Returns {node, value}: value() is undefined (unchanged), null (removed) or the new photo.
-const photoPicker = (label, current, { w, h, png, blank }) => {
+const photoPicker = (current, blank) => {
   let value;
-  const view = el('div', { class: 'pick-view' + (w > h ? ' wide' : '') });
+  const view = el('div', { class: 'pick-view' });
   const status = el('small', {});
   const file = el('input', { type: 'file', accept: 'image/*', class: 'sr', onchange: async () => {
     if (!file.files[0]) return;
     status.textContent = 'Preparing photo…';
-    try { value = await shrink(file.files[0], w, h, png); status.textContent = 'New photo ready. Press save to keep it.'; draw(); }
+    try { value = await shrink(file.files[0]); status.textContent = 'New photo ready. Press save to keep it.'; draw(); }
     catch (e) { status.textContent = e.message; }
     file.value = '';
   } });
@@ -93,17 +88,16 @@ const photoPicker = (label, current, { w, h, png, blank }) => {
   const remove = el('button', { class: 'text', type: 'button', onclick: () => { value = null; status.textContent = 'Photo will be removed when you save.'; draw(); } }, 'Remove photo');
   const draw = () => {
     const src = value ? `data:${value.type};base64,${value.data}` : value === null ? null : photoUrl(current);
-    view.replaceChildren(src ? el('img', { src, alt: '' }) : blank ? blank() : el('span', {}, 'No photo'));
+    view.replaceChildren(src ? el('img', { src, alt: '' }) : blank());
     choose.textContent = src ? 'Change photo' : 'Choose photo'; remove.hidden = !src;
   };
   draw();
-  return { node: el('div', { class: 'field pick' }, el('span', { class: 'label' }, label), view, el('div', {}, file, choose, remove, status)), value: () => value };
+  return { node: el('div', { class: 'field pick' }, el('span', { class: 'label' }, 'Photo (optional)'), view, el('div', {}, file, choose, remove, status)), value: () => value };
 };
 
 // ---------- Loading ----------
 const reload = async () => {
   data = await api('GET', 'data');
-  if (!data.seasons.some(s => s.id === season)) season = data.seasons.find(s => s.is_current)?.id ?? data.seasons[0]?.id;
   render();
 };
 const signedOut = () => { me = null; document.querySelectorAll('dialog').forEach(d => d.close()); login('You were signed out. Please sign in again.'); };
@@ -136,7 +130,7 @@ const flush = async key => {
   clearTimeout(job.timer); job.busy = true;
   const sent = job.value;
   try {
-    await api('PUT', `players/${job.id}/stats`, { season_id: job.season, [job.stat]: sent }, { keepalive: true });
+    await api('PUT', `players/${job.id}/stats`, { [job.stat]: sent }, { keepalive: true });
     job.busy = false;
     if (job.value !== sent) return flush(key);              // clicked again while saving
     pending.delete(key);
@@ -153,22 +147,22 @@ addEventListener('pagehide', () => { for (const k of pending.keys()) flush(k); }
 let shown = [];
 const refreshRows = async () => {
   data = await api('GET', 'data');
-  const fresh = new Map(summary(data, season).players.map(p => [p.id, p]));
+  const fresh = new Map(data.players.map(p => [p.id, p]));
   for (const p of shown) {
     Object.assign(p, fresh.get(p.id));
-    for (const stat of ['goals', 'wins', 'played']) {
+    for (const stat of ['goals', 'wins']) {
       const box = document.getElementById(`s-${p.id}-${stat}`);
-      if (box && box !== document.activeElement && !pending.has(`${p.id}:${season}:${stat}`)) box.value = p[stat];
+      if (box && box !== document.activeElement && !pending.has(`${p.id}:${stat}`)) box.value = p[stat];
     }
   }
 };
 const stepper = (p, stat, label) => {
-  const key = `${p.id}:${season}:${stat}`;
+  const key = `${p.id}:${stat}`;
   const box = el('input', { type: 'number', inputmode: 'numeric', min: 0, max: 9999, step: 1, value: pending.get(key)?.value ?? p[stat], 'aria-label': `${label} for ${p.name}`, id: `s-${p.id}-${stat}` });
   const set = (v, wait) => {
     if (!Number.isInteger(v) || v < 0 || v > 9999) { toast(`${label} must be a whole number, 0 or more.`, true); box.value = pending.get(key)?.value ?? p[stat]; return; }
     box.value = v;
-    const job = pending.get(key) || { id: p.id, season, stat };
+    const job = pending.get(key) || { id: p.id, stat };
     job.value = v; pending.set(key, job); clearTimeout(job.timer);
     job.timer = setTimeout(() => flush(key), wait);
   };
@@ -179,134 +173,36 @@ const stepper = (p, stat, label) => {
 };
 
 const playerForm = p => dialog(p ? `Edit ${p.name}` : 'Add a player', close => {
-  const pic = photoPicker('Photo (optional)', p?.photo, { w: 800, h: 1000, blank: () => portrait({ name: p?.name || 'Player', number: p?.number ?? '?' }) });
+  const pic = photoPicker(p?.photo, () => portrait({ name: p?.name || 'Player' }));
   return form([
     field('Player name', input('pname', p?.name, { required: true, maxlength: 40, autocomplete: 'off' })),
-    el('div', { class: 'row' },
-      field('Jersey number', number('number', p?.number, { required: true, max: 99 })),
-      field('Position (optional)', select('position', p?.position || '', [['', 'Not set'], ...['Goalkeeper', 'Defender', 'Midfielder', 'Forward'].map(x => [x, x])]))),
-    pic.node,
-    el('fieldset', {}, el('legend', {}, `Statistics for ${seasonName()}`), el('div', { class: 'row' },
-      field('Goals', number('goals', p?.goals ?? 0, { required: true })), field('Wins', number('wins', p?.wins ?? 0, { required: true })), field('Matches played', number('played', p ? p.played : '', { placeholder: 'Optional' }))))
+    el('div', { class: 'row' }, field('Goals', number('goals', p?.goals ?? 0, { required: true })), field('Wins', number('wins', p?.wins ?? 0, { required: true }))),
+    pic.node
   ], async f => {
-    const stats = { season_id: season, goals: +f.goals.value, wins: +f.wins.value };
-    if (f.played.value !== '' && !(p && +f.played.value === p.played)) stats.played = +f.played.value;   // unchanged: may rise along with wins
-    const body = { name: f.pname.value, number: +f.number.value, position: f.position.value, photo: pic.value(), stats };
+    const body = { name: f.pname.value, goals: +f.goals.value, wins: +f.wins.value, photo: pic.value() };
     await (p ? api('PUT', 'players/' + p.id, body) : api('POST', 'players', body));
     close(); await reload();
   }, { label: p ? 'Save changes' : 'Add player', done: p ? 'Player saved' : 'Player added', extra: cancel(close) });
 });
 
 const playersTab = () => {
-  const list = el('ul', { class: 'rows' }), all = shown = summary(data, season).players;
+  const list = el('ul', { class: 'rows' }), all = shown = data.players;
   const draw = () => {
     const q = search.trim().toLowerCase();
-    const hits = all.filter(p => !q || p.name.toLowerCase().includes(q) || String(p.number) === q);
+    const hits = all.filter(p => !q || p.name.toLowerCase().includes(q));
     list.replaceChildren(...hits.map(p => el('li', { class: 'prow' },
       portrait(p, 'thumb'),
-      el('div', { class: 'pname' }, el('b', {}, p.name), el('small', {}, `No. ${p.number}${p.position ? ', ' + p.position : ''}`)),
-      el('div', { class: 'steps' }, stepper(p, 'goals', 'Goals'), stepper(p, 'wins', 'Wins'), stepper(p, 'played', 'Played')),
+      el('div', { class: 'pname' }, el('b', {}, p.name)),
+      el('div', { class: 'steps' }, stepper(p, 'goals', 'Goals'), stepper(p, 'wins', 'Wins')),
       el('div', { class: 'tools' },
         el('button', { class: 'btn ghost', 'aria-label': `Edit ${p.name}`, onclick: () => playerForm(p) }, 'Edit'),
-        el('button', { class: 'text danger', 'aria-label': `Delete ${p.name}`, onclick: () => confirmDelete('Delete player', `${p.name} and all their goals, wins and appearances will be removed from every season. This can't be undone.`, () => api('DELETE', 'players/' + p.id), 'Player deleted') }, 'Delete')))));
-    if (!hits.length) list.append(el('li', { class: 'empty' }, el('strong', {}, all.length ? 'No player matches that search' : 'No players yet'), el('p', {}, all.length ? 'Try a name or jersey number.' : 'Press "Add player" to build your squad.')));
+        el('button', { class: 'text danger', 'aria-label': `Delete ${p.name}`, onclick: () => confirmDelete('Delete player', `${p.name} and their goals, wins and photo will be removed. This can't be undone.`, () => api('DELETE', 'players/' + p.id), 'Player deleted') }, 'Delete')))));
+    if (!hits.length) list.append(el('li', { class: 'empty' }, el('strong', {}, all.length ? 'No player matches that search' : 'No players yet'), el('p', {}, all.length ? 'Check the spelling or clear the search.' : 'Press "Add player" to begin.')));
   };
   draw();
   return [bar('Players', el('button', { class: 'btn', onclick: () => playerForm() }, 'Add player')),
-    all.length > 0 && el('p', { class: 'note' }, 'Press + or − to update a statistic. It saves by itself. Adding a win also adds a match played if needed.'),
+    all.length > 0 && el('p', { class: 'note' }, 'Press + or −, or type a number. It saves by itself.'),
     all.length > 0 && el('input', { class: 'search', id: 'search', type: 'search', placeholder: 'Search players', 'aria-label': 'Search players', value: search, oninput: e => { search = e.target.value; draw(); } }), list];
-};
-
-// ---------- Matches ----------
-const matchForm = m => dialog(m ? 'Edit match' : 'Record a match', close => {
-  const us = number('our', m?.our_score, { required: true, max: 99 }), them = number('their', m?.their_score, { required: true, max: 99 });
-  const outcome = el('p', { class: 'outcome', role: 'status' }), left = el('p', { class: 'note' });
-  const rows = data.players.map(p => {
-    const l = m?.lineup.find(x => x.p === p.id);
-    const goals = number('g' + p.id, l?.goals || 0, { max: 99, 'aria-label': `Goals by ${p.name}`, disabled: !l });
-    const tick = el('input', { type: 'checkbox', checked: !!l, id: 'pl' + p.id, onchange: () => { goals.disabled = !tick.checked; if (!tick.checked) goals.value = 0; show(); } });
-    return { p, goals, tick, node: el('li', {}, tick, el('label', { for: tick.id }, `${p.number}  ${p.name}`), goals) };
-  });
-  const show = () => {
-    const a = us.value, b = them.value, ready = a !== '' && b !== '';
-    const r = +a > +b ? 'W' : +a === +b ? 'D' : 'L';
-    outcome.replaceChildren(...(ready ? [el('span', { class: 'res res-' + r }, r), RESULT[r]] : ['Type both scores and the result is worked out for you.']));
-    const n = rows.reduce((s, x) => s + +x.goals.value, 0), free = +a - n;
-    left.textContent = !ready ? '' : free < 0 ? `The scorers add up to ${n}, more than our score of ${a}.` : free ? `${plural(free, 'goal')} without a scorer. That's fine for own goals.` : '';
-  };
-  const f = form([
-    el('div', { class: 'row' },
-      field('Season', select('season', m?.season_id ?? season, data.seasons.map(s => [s.id, s.name]))),
-      field('Date', input('date', m?.date ?? today(), { type: 'date', required: true }))),
-    field('Opponent', input('opponent', m?.opponent, { required: true, maxlength: 40, autocomplete: 'off' })),
-    el('div', { class: 'row' }, field(`${data.settings.team_name} goals`, us), field('Opponent goals', them)), outcome,
-    el('div', { class: 'row' },
-      field('Venue (optional)', select('venue', m?.venue || '', [['', 'Not set'], ['Home', 'Home'], ['Away', 'Away'], ['Neutral', 'Neutral']])),
-      field('Competition (optional)', input('competition', m?.competition, { maxlength: 40, placeholder: 'e.g. League or Friendly' }))),
-    rows.length > 0 && el('fieldset', {}, el('legend', {}, 'Who played? (optional)'),
-      el('p', { class: 'note' }, "Tick each player and type their goals. Their goals, wins and matches played are then updated for you, so don't add them again on the Players page."),
-      el('ul', { class: 'lineup' }, rows.map(r => r.node)), left)
-  ], async e => {
-    const body = { season_id: +e.season.value, date: e.date.value, opponent: e.opponent.value, venue: e.venue.value, competition: e.competition.value,
-      our_score: +us.value, their_score: +them.value, lineup: rows.filter(r => r.tick.checked).map(r => ({ p: r.p.id, goals: +r.goals.value })) };
-    await (m ? api('PUT', 'matches/' + m.id, body) : api('POST', 'matches', body));
-    season = body.season_id;                                // show the season the match went into
-    close(); await reload();
-  }, { label: m ? 'Save changes' : 'Save match', done: 'Match saved', extra: cancel(close) });
-  f.addEventListener('input', show); show();
-  return f;
-});
-const matchesTab = () => {
-  const { matches } = summary(data, season);
-  return [bar('Matches', el('button', { class: 'btn', onclick: () => matchForm() }, 'Record a match')),
-    el('ul', { class: 'rows' }, matches.length ? matches.map(m => el('li', { class: 'mrow' },
-      el('span', { class: 'res res-' + m.result, title: RESULT[m.result] }, m.result),
-      el('div', { class: 'pname' }, el('b', {}, `${m.our_score}–${m.their_score} against ${m.opponent}`), el('small', {}, [date(m.date), m.venue, m.competition, m.lineup.length && plural(m.lineup.length, 'player')].filter(Boolean).join(', '))),
-      el('div', { class: 'tools' }, el('button', { class: 'btn ghost', 'aria-label': `Edit match against ${m.opponent}`, onclick: () => matchForm(m) }, 'Edit'),
-        el('button', { class: 'text danger', 'aria-label': `Delete match against ${m.opponent}`, onclick: () => confirmDelete('Delete match', `The match against ${m.opponent} on ${date(m.date)} will be removed, along with the goals and wins players earned in it.`, () => api('DELETE', 'matches/' + m.id), 'Match deleted') }, 'Delete'))))
-      : el('li', { class: 'empty' }, el('strong', {}, `No matches recorded for ${seasonName()}`), el('p', {}, 'Press "Record a match" after your next game.')))];
-};
-
-// ---------- Team & seasons ----------
-const teamTab = () => {
-  const s = data.seasons.find(x => x.id === season), { team, matches } = summary(data, season);
-  return [bar('Team statistics'),
-    el('dl', { class: 'record' }, [['Goals', team.goals], ['Played', team.played], ['Won', team.won], ['Drawn', team.drawn], ['Lost', team.lost], ['Win rate', team.winPct + '%']].map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))),
-    el('p', { class: 'note' }, 'These totals update by themselves from your recorded matches and player goals.'),
-    el('section', { class: 'panel' }, el('h2', {}, `Season ${s.name}`), form([
-      field('Season name', input('sname', s.name, { required: true, maxlength: 30 })),
-      el('fieldset', {}, el('legend', {}, 'Matches not recorded on this website'),
-        el('p', { class: 'note' }, `Did the team play before you started recording matches here? Add those results as totals. They are counted on top of the ${plural(matches.length, 'recorded match', 'recorded matches')}.`),
-        el('div', { class: 'row' }, field('Won', number('won', s.earlier_won, { required: true })), field('Drawn', number('drawn', s.earlier_drawn, { required: true })), field('Lost', number('lost', s.earlier_lost, { required: true }))),
-        field('Extra team goals', number('extra', s.extra_goals, { required: true }), 'Goals that are in no match score and no player total. Usually 0.')),
-      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'current', checked: !!s.is_current, disabled: !!s.is_current }), s.is_current ? 'This is the current season (shown first on the website)' : 'Make this the current season (shown first on the website)')
-    ], async f => {
-      await api('PUT', 'seasons/' + s.id, { name: f.sname.value, earlier_won: +f.won.value, earlier_drawn: +f.drawn.value, earlier_lost: +f.lost.value, extra_goals: +f.extra.value, is_current: f.current.checked });
-      await reload();
-    }, { label: 'Save season', done: 'Season saved', extra: !s.is_current && el('button', { class: 'text danger', type: 'button', onclick: () => confirmDelete('Delete season', `Season ${s.name}, its ${plural(matches.length, 'match', 'matches')} and all player statistics from it will be removed. This can't be undone.`, () => api('DELETE', 'seasons/' + s.id), 'Season deleted') }, 'Delete season') })),
-    el('section', { class: 'panel' }, el('h2', {}, 'Start a new season'), el('p', { class: 'note' }, 'Everyone starts again from zero. Earlier seasons stay saved, and visitors can still look at them.'), form([
-      field('New season name', input('nname', '', { required: true, maxlength: 30, placeholder: 'e.g. 2027/28', autocomplete: 'off' }))
-    ], async f => { await api('POST', 'seasons', { name: f.nname.value }); season = undefined; await reload(); }, { label: 'Start season', done: 'New season started' }))];
-};
-
-// ---------- Website ----------
-const websiteTab = () => {
-  const s = data.settings;
-  const logo = photoPicker('Team logo', s.logo_photo, { w: 400, h: 400, png: true, blank: () => el('img', { src: '/img/icon.svg', alt: '' }) });
-  const hero = photoPicker('Homepage photo', s.hero_photo, { w: 1800, h: 1100 });
-  const t = (label, name, max, attrs, hint) => field(label, input(name, s[name], { maxlength: max, ...attrs }), hint);
-  const https = { type: 'url', placeholder: 'https://' };
-  return [bar('Website'), form([
-    el('section', { class: 'panel' }, el('h2', {}, 'Homepage'), t('Team name', 'team_name', 24, { required: true }), t('Tagline', 'tagline', 100), hero.node, logo.node),
-    el('section', { class: 'panel' }, el('h2', {}, 'About the team'), t('Heading', 'about_title', 60),
-      field('Text', el('textarea', { name: 'about_text', rows: 7, maxlength: 4000, value: s.about_text }), 'Press Enter to start a new paragraph.'),
-      el('div', { class: 'row' }, t('Founded', 'founded', 30), t('Home ground', 'home_ground', 60)), el('div', { class: 'row' }, t('Coach', 'coach', 60), t('Captain', 'captain', 60)), el('p', { class: 'note' }, 'Anything left empty is hidden on the website.')),
-    el('section', { class: 'panel' }, el('h2', {}, 'Contact and social media'), t('Email', 'email', 120, { type: 'email' }), t('Instagram link', 'instagram_url', 300, https), t('Facebook link', 'facebook_url', 300, https), t('TikTok link', 'tiktok_url', 300, https))
-  ], async f => {
-    const body = { hero_photo: hero.value(), logo_photo: logo.value() };
-    for (const k of ['team_name', 'tagline', 'about_title', 'about_text', 'founded', 'home_ground', 'coach', 'captain', 'email', 'instagram_url', 'facebook_url', 'tiktok_url']) body[k] = f[k].value;
-    await api('PUT', 'settings', body); await reload();
-  }, { label: 'Save website', done: 'Website saved' })];
 };
 
 // ---------- Logins ----------
@@ -335,16 +231,14 @@ const accountTab = () => {
 
 // ---------- Layout ----------
 const bar = (title, action) => el('div', { class: 'bar' }, el('h1', {}, title), action);
-const seasonName = () => data.seasons.find(s => s.id === season)?.name;
-const tabs = { players: ['Players', playersTab, true], matches: ['Matches', matchesTab, true], team: ['Team & seasons', teamTab, true], website: ['Website', websiteTab], logins: ['Logins', accountTab] };
+const tabs = { players: ['Players', playersTab], logins: ['Logins', accountTab] };
 const render = () => {
-  const focus = document.activeElement?.id, y = scrollY, [, page, perSeason] = tabs[tab];
+  const focus = document.activeElement?.id, y = scrollY, [, page] = tabs[tab];
   app.replaceChildren(
-    el('header', { class: 'top' }, el('a', { class: 'brand', href: '/' }, el('img', { src: photoUrl(data.settings.logo_photo) || '/img/icon.svg', alt: '' }), data.settings.team_name),
+    el('header', { class: 'top' }, el('a', { class: 'brand', href: '/' }, el('img', { src: '/img/icon.svg', alt: '' }), 'A CREW'),
       el('div', { class: 'who-am-i' }, el('a', { href: '/' }, 'View website'), el('button', { class: 'text', onclick: async () => { await Promise.all([...pending.keys()].map(flush)); await api('POST', 'logout', {}).catch(() => {}); me = null; login(); } }, 'Sign out'))),
     el('div', { class: 'subnav', role: 'navigation', 'aria-label': 'Admin' }, Object.entries(tabs).map(([k, [n]]) => el('button', { type: 'button', 'aria-current': k === tab ? 'page' : null, onclick: () => { tab = k; render(); scrollTo(0, 0); } }, n))),
-    el('main', {}, perSeason && data.seasons.length > 1 && el('div', { class: 'season-pick' }, field('Season you are editing', select('season', season, data.seasons.map(s => [s.id, s.name + (s.is_current ? ' (current)' : '')]), { onchange: e => { season = +e.target.value; render(); } }))), page()));
-  app.querySelector('.subnav [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
+    el('main', {}, page()));
   scrollTo(0, y);
   if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
 };

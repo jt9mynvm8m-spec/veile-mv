@@ -1,5 +1,5 @@
 .admin main { width: 100%; max-width: 64rem; margin: 0 auto; padding: 1.75rem var(--pad) 6rem; }
-.admin input:not([type=checkbox]), .admin select, .admin textarea { width: 100%; min-height: 46px; font-size: 1rem; }
+.admin input { width: 100%; min-height: 46px; font-size: 1rem; }
 .admin input.sr[type=file] { width: 1px; min-height: 0; padding: 0; }
 .admin ::placeholder { color: #8b9492; }
 .note { color: var(--mute); margin-bottom: 1rem; max-width: 65ch; }
@@ -23,7 +23,6 @@
 
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
 .bar h1 { font-size: 2rem; }
-.season-pick { max-width: 20rem; margin-bottom: 1.5rem; }
 .panel { background: var(--coal); border-radius: 10px; padding: clamp(1.1rem, 3vw, 1.75rem); margin-bottom: 1.25rem; }
 .panel h2 { font-size: 1.3rem; }
 .panel .rows { margin: 0; }
@@ -32,19 +31,13 @@
 .field label, .label { display: block; font-weight: 600; margin-bottom: .35rem; }
 .field small { display: block; color: var(--mute); margin-top: .35rem; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0 1rem; align-items: end; }
-fieldset { border: 0; border-top: 1px solid var(--line); padding: 1rem 0 0; margin: .5rem 0 0; min-width: 0; }
-legend { float: left; width: 100%; font-weight: 700; margin-bottom: .75rem; } legend + * { clear: both; }
-.check { display: flex; gap: .7rem; align-items: center; margin: .5rem 0 1rem; }
-input[type=checkbox] { width: 1.4rem; height: 1.4rem; accent-color: var(--green); flex: none; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; margin-top: .75rem; }
 .error { color: #ffa69e; font-weight: 600; }
 .error:not(:empty) { margin: .75rem 0; }
 .pick { display: grid; grid-template-columns: auto 1fr; gap: 0 1rem; align-items: center; }
 .pick .label { grid-column: 1 / -1; }
 .pick-view { width: 6.5rem; height: 8.1rem; border-radius: 8px; overflow: hidden; background: var(--slate); display: grid; place-items: center; color: var(--mute); }
-.pick-view.wide { width: 11rem; height: 6.7rem; }
 .pick-view img { width: 100%; height: 100%; object-fit: cover; }
-.pick-view img[src*='icon.svg'], .pick-view img[src^='data:image/png'] { object-fit: contain; }
 
 .rows { margin-top: 1rem; }
 .prow, .mrow { display: flex; align-items: center; gap: 1rem; padding: .9rem 0; border-bottom: 1px solid var(--line); }
@@ -68,24 +61,16 @@ dialog::backdrop { background: rgb(0 0 0 / .72); }
 dialog header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--coal); padding: 1rem 0 .6rem; margin-bottom: .5rem; }
 dialog h2 { margin: 0; font-size: 1.4rem; }
 .x { width: 44px; height: 44px; margin-right: -.6rem; background: none; border: 0; color: var(--white); font-size: 1.8rem; line-height: 1; cursor: pointer; }
-.outcome { display: flex; align-items: center; gap: .6rem; min-height: 2rem; margin: 0 0 1.1rem; font-weight: 600; }
-.lineup { margin-bottom: .75rem; }
-.lineup li { display: flex; align-items: center; gap: .8rem; padding: .3rem 0; }
-.lineup label { flex: 1; padding: .5rem 0; white-space: pre-wrap; }
-.admin .lineup input[type=number] { width: 4.5rem; text-align: center; }
-.lineup input:disabled { opacity: .4; }
 
 #toast { position: fixed; z-index: 20; left: 50%; bottom: 1.5rem; translate: -50% 150%; opacity: 0; max-width: calc(100vw - 2rem); background: var(--white); color: #0c0d0d; font-weight: 650; padding: .8rem 1.2rem; border-radius: 8px; transition: translate .3s var(--ease), opacity .3s; pointer-events: none; }
 #toast.show { translate: -50% 0; opacity: 1; }
 #toast.bad { background: #ffb8b1; }
 
-@media (max-width: 58rem) {
+@media (max-width: 40rem) {
   .prow { flex-wrap: wrap; }
-  .steps { order: 3; width: 100%; justify-content: space-between; gap: .5rem; }
+  .steps { order: 3; width: 100%; gap: 1.5rem; }
 }
 @media (max-width: 46rem) {
-  .admin .top { padding-bottom: .7rem; }
   .prow .tools { gap: .25rem; }
   .mrow { flex-wrap: wrap; } .mrow .pname { flex-basis: 60%; }
 }
-@media (max-width: 26rem) { .step button { width: 34px; } .admin .step input { width: 2.5rem; } }

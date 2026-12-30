@@ -2,8 +2,6 @@
 const SESSION_DAYS = 14;
 const COOKIE = '__Host-acrew';
 const MAX_PHOTO = 1_000_000;                       // bytes; the admin panel shrinks photos before sending
-const POSITIONS = ['', 'Goalkeeper', 'Defender', 'Midfielder', 'Forward'];
-const VENUES = ['', 'Home', 'Away', 'Neutral'];
 
 class Bad extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
@@ -12,33 +10,20 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
 });
 
 // ---------- Input checks ----------
-const int = (v, label, min = 0, max = 9999) => {
+const count = (v, label) => {
   if (typeof v !== 'number' || !Number.isInteger(v)) throw new Bad(`${label} must be a whole number.`);
-  if (v < min) throw new Bad(min === 0 ? `${label} can't be negative.` : `${label} must be at least ${min}.`);
-  if (v > max) throw new Bad(`${label} can't be more than ${max}.`);
+  if (v < 0) throw new Bad(`${label} can't be negative.`);
+  if (v > 9999) throw new Bad(`${label} can't be more than 9999.`);
   return v;
 };
-const text = (v, label, max, required = false) => {
-  if (v === undefined || v === null) v = '';
-  if (typeof v !== 'string') throw new Bad(`${label} is not valid.`);
-  v = v.trim();
-  if (required && !v) throw new Bad(`${label} is required.`);
-  if (v.length > max) throw new Bad(`${label} is too long (${max} characters at most).`);
-  return v;
-};
-const oneOf = (v, label, list) => { v = v ?? ''; if (!list.includes(v)) throw new Bad(`${label} is not valid.`); return v; };
-const link = (v, label) => {
-  v = text(v, label, 300);
-  if (v && !/^https:\/\/[^\s"'<>]+$/.test(v)) throw new Bad(`${label} must start with https://`);
-  return v;
-};
-const day = v => {
-  const d = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T00:00:00Z') : null;
-  if (!d || isNaN(d) || d.toISOString().slice(0, 10) !== v) throw new Bad('Please choose a valid match date.');
+const playerName = v => {
+  v = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '';
+  if (!v) throw new Bad('Player name is required.');
+  if (v.length > 40) throw new Bad('Player name is too long (40 characters at most).');
   return v;
 };
 const username = v => {
-  v = text(v, 'Username', 30, true).toLowerCase();
+  v = typeof v === 'string' ? v.trim().toLowerCase() : '';
   if (!/^[a-z0-9._-]{3,30}$/.test(v)) throw new Bad('Usernames use 3 to 30 letters, numbers, dots or dashes.');
   return v;
 };
@@ -87,30 +72,8 @@ const currentAdmin = async (req, env) => {
 
 // ---------- Data ----------
 const save = async (env, statements) => {             // everything succeeds together, or nothing changes
-  const res = await env.DB.batch([...statements, env.DB.prepare('UPDATE meta SET version = version + 1')]);
-  return res;
+  await env.DB.batch([...statements, env.DB.prepare('UPDATE meta SET version = version + 1')]);
 };
-const FROM_MATCHES = `SELECT mp.player_id p, m.season_id s, SUM(mp.goals) mg, SUM(m.result = 'W') mw, COUNT(*) mp
-  FROM match_players mp JOIN matches m ON m.id = mp.match_id`;
-
-const allData = async env => {
-  const q = s => env.DB.prepare(s);
-  const [meta, settings, seasons, players, typed, earned, matches, lineups] = (await env.DB.batch([
-    q('SELECT version FROM meta'), q('SELECT * FROM settings'), q('SELECT * FROM seasons ORDER BY is_current DESC, name DESC'),
-    q('SELECT * FROM players ORDER BY number'), q('SELECT * FROM player_stats'),
-    q(`${FROM_MATCHES} GROUP BY 1, 2`), q('SELECT * FROM matches ORDER BY date DESC, id DESC'),
-    q('SELECT match_id, player_id, goals FROM match_players')
-  ])).map(r => r.results);
-  const stats = new Map();
-  const at = (p, s) => { const k = p + ':' + s; if (!stats.has(k)) stats.set(k, { p, s, goals: 0, wins: 0, played: 0, mg: 0, mw: 0, mp: 0 }); return stats.get(k); };
-  for (const r of typed) { const x = at(r.player_id, r.season_id); x.goals += r.goals; x.wins += r.wins; x.played += r.played; }
-  for (const r of earned) { const x = at(r.p, r.s); x.goals += x.mg = r.mg; x.wins += x.mw = r.mw; x.played += x.mp = r.mp; }
-  const byId = new Map(matches.map(m => [m.id, { ...m, lineup: [] }]));
-  for (const l of lineups) byId.get(l.match_id)?.lineup.push({ p: l.player_id, goals: l.goals });
-  delete settings[0].id;
-  return { version: meta[0].version, settings: settings[0], seasons, players, stats: [...stats.values()], matches: [...byId.values()] };
-};
-
 // photo: undefined = keep, null = remove, {type, data} = replace. Returns the new id and the SQL around it.
 const photoChange = (env, photo, oldId) => {
   if (photo === undefined) return { id: oldId ?? null, before: [], after: [] };
@@ -126,155 +89,35 @@ const photoChange = (env, photo, oldId) => {
   return { id, before: [env.DB.prepare('INSERT INTO photos (id, type, data) VALUES (?,?,?)').bind(id, type, data)], after };
 };
 
-const statsStatement = async (env, playerId, seasonId, b) => {
-  const [t, e, season] = (await env.DB.batch([
-    env.DB.prepare('SELECT * FROM player_stats WHERE player_id = ? AND season_id = ?').bind(playerId, seasonId),
-    env.DB.prepare(`${FROM_MATCHES} WHERE mp.player_id = ? AND m.season_id = ? GROUP BY 1, 2`).bind(playerId, seasonId),
-    env.DB.prepare('SELECT id FROM seasons WHERE id = ?').bind(seasonId)
-  ])).map(r => r.results[0]);
-  if (!season) throw new Bad('That season no longer exists.', 404);
-  const typed = t || { goals: 0, wins: 0, played: 0 }, m = e || { mg: 0, mw: 0, mp: 0 };
-  const part = (v, label, fromMatches, old) => {
-    if (v === undefined || v === null) return old;
-    int(v, label);
-    if (v < fromMatches) throw new Bad(`${label} can't go below ${fromMatches}: that many come from recorded matches. Edit the match instead.`);
-    return v - fromMatches;
-  };
-  const goals = part(b.goals, 'Goals', m.mg, typed.goals);
-  const wins = part(b.wins, 'Wins', m.mw, typed.wins);
-  let played = part(b.played, 'Matches played', m.mp, typed.played);
-  if (played < wins) {
-    if (b.played !== undefined && b.played !== null) throw new Bad(`Matches played must be at least ${wins + m.mp}, because every win is also a match played.`);
-    played = wins;
-  }
-  return env.DB.prepare(`INSERT INTO player_stats (player_id, season_id, goals, wins, played) VALUES (?1,?2,?3,?4,?5)
-    ON CONFLICT (player_id, season_id) DO UPDATE SET goals = ?3, wins = ?4, played = ?5`).bind(playerId, seasonId, goals, wins, played);
+const findPlayer = async (env, id) => {
+  const p = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(id).first();
+  if (!p) throw new Bad('That player no longer exists.', 404);
+  return p;
 };
-
-const playerFields = b => ({
-  name: text(b.name, 'Player name', 40, true), number: int(b.number, 'Jersey number', 0, 99), position: oneOf(b.position, 'Position', POSITIONS)
-});
-const find = async (env, table, id, label) => {
-  const row = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(id).first();
-  if (!row) throw new Bad(`${label} no longer exists.`, 404);
-  return row;
-};
-const numberFree = async (env, number, exceptId = 0) => {
-  const r = await env.DB.prepare('SELECT name FROM players WHERE number = ? AND id <> ?').bind(number, exceptId).first();
-  if (r) throw new Bad(`Number ${number} is already worn by ${r.name}.`, 409);
-};
-
-const matchFields = async (env, b) => {
-  const f = {
-    season_id: int(b.season_id, 'Season', 1, 1e9), date: day(b.date), opponent: text(b.opponent, 'Opponent', 40, true),
-    venue: oneOf(b.venue, 'Venue', VENUES), competition: text(b.competition, 'Competition', 40),
-    our_score: int(b.our_score, 'Our score', 0, 99), their_score: int(b.their_score, 'Opponent score', 0, 99)
-  };
-  await find(env, 'seasons', f.season_id, 'That season');
-  const lineup = Array.isArray(b.lineup) ? b.lineup : [];
-  const known = new Set((await env.DB.prepare('SELECT id FROM players').all()).results.map(r => r.id));
-  const seen = new Set();
-  let scored = 0;
-  for (const l of lineup) {
-    if (!known.has(l?.p)) throw new Bad('One of those players was removed. Reload the page and try again.');
-    if (seen.has(l.p)) throw new Bad('A player can only be listed once.');
-    seen.add(l.p);
-    scored += int(l.goals, 'Goals', 0, 99);
-  }
-  if (scored > f.our_score) throw new Bad(`The scorers add up to ${scored} goals, but our score is ${f.our_score}.`);
-  return { f, lineup: lineup.map(l => ({ p: l.p, goals: l.goals })) };
+const playerFields = async (env, b, id = 0) => {
+  const f = [playerName(b.name), count(b.goals, 'Goals'), count(b.wins, 'Wins')];
+  if (await env.DB.prepare('SELECT 1 FROM players WHERE name = ? AND id <> ?').bind(f[0], id).first()) throw new Bad(`There is already a player called ${f[0]}.`, 409);
+  return f;
 };
 
 // ---------- Routes for signed-in admins ----------
 const adminRoutes = {
   'POST players': async ({ env, b }) => {
-    const f = playerFields(b);
-    await numberFree(env, f.number);
-    const ph = photoChange(env, b.photo);
-    const res = await save(env, [...ph.before, env.DB.prepare('INSERT INTO players (name, number, position, photo) VALUES (?,?,?,?) RETURNING id').bind(f.name, f.number, f.position, ph.id)]);
-    const id = res[ph.before.length].results[0].id;
-    if (b.stats) {
-      try { await save(env, [await statsStatement(env, id, b.stats.season_id, b.stats)]); }
-      catch (e) {                                      // don't leave a half-saved player behind
-        await save(env, [env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id), env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(ph.id)]);
-        throw e;
-      }
-    }
-    return { id };
+    const f = await playerFields(env, b), ph = photoChange(env, b.photo);
+    await save(env, [...ph.before, env.DB.prepare('INSERT INTO players (name, goals, wins, photo) VALUES (?,?,?,?)').bind(...f, ph.id)]);
   },
   'PUT players/:id': async ({ env, b, id }) => {
-    const old = await find(env, 'players', id, 'That player'), f = playerFields(b);
-    await numberFree(env, f.number, id);
-    const ph = photoChange(env, b.photo, old.photo);
-    const stats = b.stats ? [await statsStatement(env, id, b.stats.season_id, b.stats)] : [];
-    await save(env, [...ph.before, env.DB.prepare('UPDATE players SET name=?, number=?, position=?, photo=? WHERE id=?').bind(f.name, f.number, f.position, ph.id, id), ...stats, ...ph.after]);
+    const old = await findPlayer(env, id), f = await playerFields(env, b, id), ph = photoChange(env, b.photo, old.photo);
+    await save(env, [...ph.before, env.DB.prepare('UPDATE players SET name=?, goals=?, wins=?, photo=? WHERE id=?').bind(...f, ph.id, id), ...ph.after]);
   },
-  'PUT players/:id/stats': async ({ env, b, id }) => {
-    await find(env, 'players', id, 'That player');
-    await save(env, [await statsStatement(env, id, b.season_id ?? 0, b)]);
+  'PUT players/:id/stats': async ({ env, b, id }) => {     // the + and − buttons: goals, wins or both
+    await findPlayer(env, id);
+    const part = (v, label) => v === undefined ? null : count(v, label);
+    await save(env, [env.DB.prepare('UPDATE players SET goals = COALESCE(?, goals), wins = COALESCE(?, wins) WHERE id = ?').bind(part(b.goals, 'Goals'), part(b.wins, 'Wins'), id)]);
   },
   'DELETE players/:id': async ({ env, id }) => {
-    const old = await find(env, 'players', id, 'That player');
+    const old = await findPlayer(env, id);
     await save(env, [env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id), env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(old.photo)]);
-  },
-
-  'POST matches': async ({ env, b }) => {
-    const { f, lineup } = await matchFields(env, b);
-    await save(env, [
-      env.DB.prepare('INSERT INTO matches (season_id, date, opponent, venue, competition, our_score, their_score) VALUES (?,?,?,?,?,?,?)').bind(...Object.values(f)),
-      // The batch is one transaction, so the newest match id is the row above.
-      ...lineup.map(l => env.DB.prepare('INSERT INTO match_players (match_id, player_id, goals) VALUES ((SELECT MAX(id) FROM matches),?,?)').bind(l.p, l.goals))
-    ]);
-  },
-  'PUT matches/:id': async ({ env, b, id }) => {
-    await find(env, 'matches', id, 'That match');
-    const { f, lineup } = await matchFields(env, b);
-    await save(env, [
-      env.DB.prepare('UPDATE matches SET season_id=?, date=?, opponent=?, venue=?, competition=?, our_score=?, their_score=? WHERE id=?').bind(...Object.values(f), id),
-      env.DB.prepare('DELETE FROM match_players WHERE match_id = ?').bind(id),
-      ...lineup.map(l => env.DB.prepare('INSERT INTO match_players (match_id, player_id, goals) VALUES (?,?,?)').bind(id, l.p, l.goals))
-    ]);
-  },
-  'DELETE matches/:id': async ({ env, id }) => {
-    await find(env, 'matches', id, 'That match');
-    await save(env, [env.DB.prepare('DELETE FROM matches WHERE id = ?').bind(id)]);
-  },
-
-  'POST seasons': async ({ env, b }) => {
-    const name = text(b.name, 'Season name', 30, true);
-    await seasonNameFree(env, name);
-    await save(env, [env.DB.prepare('UPDATE seasons SET is_current = 0'), env.DB.prepare('INSERT INTO seasons (name, is_current) VALUES (?, 1)').bind(name)]);
-  },
-  'PUT seasons/:id': async ({ env, b, id }) => {
-    await find(env, 'seasons', id, 'That season');
-    const name = text(b.name, 'Season name', 30, true);
-    await seasonNameFree(env, name, id);
-    const n = [int(b.earlier_won, 'Wins'), int(b.earlier_drawn, 'Draws'), int(b.earlier_lost, 'Losses'), int(b.extra_goals, 'Extra goals')];
-    await save(env, [
-      env.DB.prepare('UPDATE seasons SET name=?, earlier_won=?, earlier_drawn=?, earlier_lost=?, extra_goals=? WHERE id=?').bind(name, ...n, id),
-      ...(b.is_current ? [env.DB.prepare('UPDATE seasons SET is_current = (id = ?)').bind(id)] : [])
-    ]);
-  },
-  'DELETE seasons/:id': async ({ env, id }) => {
-    const s = await find(env, 'seasons', id, 'That season');
-    if (s.is_current) throw new Bad('This is the current season. Make another season current first.');
-    await save(env, [env.DB.prepare('DELETE FROM seasons WHERE id = ?').bind(id)]);
-  },
-
-  'PUT settings': async ({ env, b }) => {
-    const old = await env.DB.prepare('SELECT hero_photo, logo_photo FROM settings').first();
-    const f = {
-      team_name: text(b.team_name, 'Team name', 24, true), tagline: text(b.tagline, 'Tagline', 100),
-      about_title: text(b.about_title, 'About heading', 60), about_text: text(b.about_text, 'About text', 4000),
-      founded: text(b.founded, 'Founded', 30), home_ground: text(b.home_ground, 'Home ground', 60),
-      coach: text(b.coach, 'Coach', 60), captain: text(b.captain, 'Captain', 60), email: text(b.email, 'Email', 120),
-      instagram_url: link(b.instagram_url, 'Instagram link'), facebook_url: link(b.facebook_url, 'Facebook link'), tiktok_url: link(b.tiktok_url, 'TikTok link')
-    };
-    if (f.email && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(f.email)) throw new Bad('That email address is not valid.');
-    const hero = photoChange(env, b.hero_photo, old.hero_photo), logo = photoChange(env, b.logo_photo, old.logo_photo);
-    const cols = { ...f, hero_photo: hero.id, logo_photo: logo.id };
-    await save(env, [...hero.before, ...logo.before,
-      env.DB.prepare(`UPDATE settings SET ${Object.keys(cols).map(k => k + '=?').join(', ')}`).bind(...Object.values(cols)), ...hero.after, ...logo.after]);
   },
 
   'GET admins': async ({ env }) => (await env.DB.prepare('SELECT id, username FROM admins ORDER BY id').all()).results,
@@ -297,9 +140,6 @@ const adminRoutes = {
     ]);
   }
 };
-const seasonNameFree = async (env, name, exceptId = 0) => {
-  if (await env.DB.prepare('SELECT 1 FROM seasons WHERE name = ? AND id <> ?').bind(name, exceptId).first()) throw new Bad(`There is already a season called ${name}.`, 409);
-};
 const confirmPassword = async (env, me, key) => {
   await attempts(env, 'confirm:' + me.id, 20);
   if (!same(await sha(me.salt + checkKey(key)), me.hash)) throw new Bad('Your current password is not right.', 403);
@@ -308,7 +148,10 @@ const confirmPassword = async (env, me, key) => {
 // ---------- Public routes ----------
 const publicRoutes = {
   'GET version': async ({ env }) => env.DB.prepare('SELECT version FROM meta').first(),
-  'GET data': async ({ env }) => allData(env),
+  'GET data': async ({ env }) => {
+    const [meta, players] = await env.DB.batch([env.DB.prepare('SELECT version FROM meta'), env.DB.prepare('SELECT * FROM players ORDER BY name')]);
+    return { version: meta.results[0].version, players: players.results };
+  },
   'GET me': async ({ req, env }) => { const a = await currentAdmin(req, env); return { username: a?.username ?? null }; },
   'POST login': async ({ env, b, ip }) => {
     await attempts(env, 'login:' + ip, 15);
@@ -377,7 +220,7 @@ export default {
       return env.ASSETS.fetch(req);
     } catch (e) {
       if (e instanceof Bad) return json({ error: e.message }, e.status);
-      if (/UNIQUE constraint failed: players.number/.test(e.message)) return json({ error: 'That jersey number is already taken.' }, 409);
+      if (/UNIQUE constraint failed: players.name/.test(e.message)) return json({ error: 'There is already a player with that name.' }, 409);
       console.error(e);
       return json({ error: 'Something went wrong on the server. Nothing was changed. Please try again.' }, 500);
     }

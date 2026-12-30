@@ -1,40 +1,26 @@
-# A CREW team website
+# A CREW player statistics
 
-The official A CREW site: squad, goals, wins, rankings and match results, with a private admin panel at `/admin/`.
-It is separate from the Veilé shop in the rest of this repository: its own pages, database and logins.
+A football statistics website for A CREW: every player's goals and wins, two leaderboards (Top Goal Scorers and
+Most Wins), and a private admin panel at `/admin/`. It is separate from the Veilé shop in the rest of this
+repository: its own pages, database and logins.
 
 ## Using the admin panel
 
-| You want to… | Where |
-|---|---|
-| Add a goal, a win or a match played | **Players**: press + or −, or type the number. It saves by itself |
-| Add, rename, renumber or delete a player, or change a photo | **Players**: *Add player*, *Edit* or *Delete* |
-| Record, correct or delete a result | **Matches** |
-| Add results from before the website, start a season, switch the current season | **Team & seasons** |
-| Change the team name, homepage photo, logo, About page or social links | **Website** |
-| Change your password, or add another admin | **Logins** |
+* **Players:** press + or −, or type a number, to update goals and wins. It saves by itself.
+  Use *Add player*, *Edit* (name, goals, wins, photo) and *Delete* for everything else.
+* **Logins:** change your password, or add and remove other admins.
+* Visitors with the site already open see changes within about 15 seconds.
+* **First login or forgotten password:** on the login page, choose *First time here, or forgot your password?* and
+  enter the private recovery code. Anyone with that code can take over the site, so keep it somewhere safe.
 
-Visitors with the site already open see changes within about 15 seconds.
-
-**After a match, use one method, not both.** Either record the match and tick who played (goals, wins and
-matches played are then filled in for you), or use the + buttons on the Players page.
-
-**First login or forgotten password:** on the login page, choose *First time here, or forgot your password?* and
-enter the private recovery code. Anyone with that code can take over the site, so keep it somewhere safe.
-
-## How totals are worked out
-
-* A player's total = what an admin typed + what they earned in recorded matches. Correcting or deleting a match updates it.
-* Matches won, drawn and lost = recorded matches + the earlier results typed for that season.
-* Team goals = the higher of "all player goals" and "all match scores" for the season, plus *Extra team goals*. The same
-  goal is usually in both, so they are never added together.
+Players with equal totals share a position in the rankings.
 
 ## Security
 
 * The server checks the login on every change. Visitors can only read.
 * Passwords are stretched in the browser (PBKDF2, 600,000 rounds), then salted and hashed again before storage. Sessions
   use a cookie that page scripts can't read. Repeated wrong passwords are blocked for 15 minutes.
-* The database itself also refuses negative numbers and duplicate jersey numbers.
+* The database itself also refuses negative numbers.
 
 ## For developers
 
