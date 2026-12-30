@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "a-crew",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/photo/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "a-crew", "database_id": "554bd9a5-b498-45bd-a0b4-521db0c5ab11", "migrations_dir": "migrations" }
+  ]
+  // Secret (never in this file): RECOVERY_CODE, see README.
+}
